@@ -1,6 +1,45 @@
 # USF Keynote Deck — Handoff
 
-Last updated: 2026-11-05 (~15:30). Talk is **Friday Nov 6**.
+Last updated: 2026-11-07. **Talk was given Friday Nov 6.** Now in post-talk wrap-up; John will
+return to finish it, then archive the talk.
+
+## Post-talk session 2026-11-07 — signed out
+
+- **Commits after the 11-05 handoff (John):** `6baddf2` night-before edits, `21606c3` recovery
+  health slides added back, `d8fcf1e` final usf updates (temp `usf_hold.qmd` removed), `9bb84d6`
+  AGENTS.md. The pre-talk sections below (timing, dangling refs, [DRAFT]/[COMMENT]) are historical.
+- **`_quarto.yml` restored** (gitignored copy of `_quarto_uw.yml`, kept at the root so plain
+  renders get UW styling). The assistant's 11-05 scratch-render recipe had overwritten and deleted
+  John's copy; recipe fixed in Gotchas. **Never overwrite or rm it.**
+- **`publish.sh` fixed:** `[ -f _quarto.yml ] || cp _quarto_uw.yml _quarto.yml`; no longer removes
+  it (still deletes `*_files/` and `*.html` after publishing). Not yet run since the change.
+- **Deck title** now two lines so it clears the title-slide graphic:
+  `title: "Smart Digital Health Apps for \n\nprecision mental health for SUD"` (double quotes needed
+  for `\n\n`; same convention as archived decks). Not republished.
+- **Handout:** `mak_handout.R` (root) → `usf_handout.pdf` (root; 39 pages from 67 slides, ~14 MB).
+  `source("mak_handout.R")` renders the deck to a session temp dir (needs `_quarto.yml`),
+  screenshots each slide with chromote (1244×700 window, 2x density — avoids the left-edge crop),
+  pulls notes from the rendered HTML, strips `[...]` cues (e.g., [PAUSE]), converts notes to
+  markdown with `quarto pandoc`, collapses builds (same title + keeps all previous text and
+  figures, figures compared by md5) into the final slide with combined notes, splits if notes
+  > 380 words, blank slides = notes only, then renders a Typst PDF (letter, Source Sans Pro
+  10.5pt). Takes a few minutes; sourcing leaves its objects (`slides`, `pages`, `b`, ...) in the
+  global env. chromote was installed for this.
+- **Uncommitted:** `usf.qmd` (title), `publish.sh`, `HANDOFF.md`, `mak_handout.R` (new). The PDF is
+  untracked; probably share directly rather than commit (14 MB).
+
+### Post-talk wrap-up still to do (before archiving)
+- [ ] Commit the files above; decide whether to commit `usf_handout.pdf`.
+- [ ] Optionally republish the deck (`./publish.sh usf.qmd`) to pick up the title fix.
+- [ ] `git add -f` the gitignored data caches (still untracked; list in Next steps below).
+- [ ] Post-talk analysis: top SHAP feature on higher-risk days excluding past use, AUD + OUD
+      (see the 11-04 section below).
+- [ ] Tell Kendra (OUD paper): `mak_tables.qmd` uses `contrast_ablate_v10.csv` (v13 exists);
+      fig-3a caption says "highest absolute" but code uses signed `slice_max(value)`; demographic
+      dummies left separate; raw past opioid use missing from SHAP categories.
+- [ ] book_git: check whether it needs the 11-05 theme additions (crest, `sup`, `h2:empty`).
+- [ ] Archive the talk (e.g., move `usf.qmd` etc. into `archive/2026/` like earlier decks; check
+      that `figs/`/`mak/` paths and `_publish.yml` still work after the move).
 
 ## Session 2026-11-05 (afternoon) — signed out
 
@@ -482,8 +521,11 @@ guess" (from archive; global SHAP doesn't show direction) — John to keep or dr
   be saved before `source()` sees them. The read/edit tools also timed out while a render was
   running.
 - `publish.sh` deletes every `*.html` and `*_files/` in the root.
-- **Rendering locally:** `quarto render usf.qmd` alone gives plain HTML. Copy the config first, as
-  `publish.sh` does: `cp _quarto_uw.yml _quarto.yml && quarto render usf.qmd; rm _quarto.yml`.
+- **Rendering locally:** a gitignored `_quarto.yml` (copy of `_quarto_uw.yml`) is kept at the root
+  so plain `quarto render usf.qmd` / RStudio Render get UW styling. **Never overwrite or `rm` it**
+  (2026-11-05: the assistant's scratch-render recipe deleted John's copy; recreated 2026-11-07 from
+  `_quarto_uw.yml`). `publish.sh` was fixed 2026-11-07 to create it only if missing and never remove it.
+  `--metadata-file _quarto_uw.yml` does NOT apply the CSS.
 - **Headless Chrome screenshots** of revealjs slides (`google-chrome --headless=new --screenshot
   ... usf.html#/slide-id`) crop the left edge at any window size; it's an artifact (reviewed lag
   slide crops the same way), not a layout bug.
@@ -491,8 +533,9 @@ guess" (from archive; global SHAP doesn't show direction) — John to keep or dr
   `file()` on `~/mnt/standard`; `read_csv()` happened to work). Mak scripts that read drive `.rds`
   files must be run by John in his console. Don't work around it.
 - **New caches are gitignored** (`/data/`), so commit with `git add -f`.
-- **Render to scratch** to avoid touching the repo: `cp _quarto_uw.yml _quarto.yml && quarto render
-  usf.qmd --output-dir <scratch>/render; rm _quarto.yml` (harmless warnings about output dir).
+- **Render to scratch** to avoid touching the repo: first confirm `_quarto.yml` exists (else
+  `cp _quarto_uw.yml _quarto.yml`, never `rm`), then `quarto render usf.qmd --output-dir
+  <scratch>/render` (harmless warnings about output dir).
   Duplicate slide titles get ids `title`, `title-1`, `title-2`, ... for screenshot URLs.
 - **Engagement loop figure** is static: rerun `figs/rudra/figs_loop.R` manually. Needs Source Sans
   Pro as a system font (copied from `/opt/quarto/share/formats/revealjs/reveal/dist/theme/fonts/

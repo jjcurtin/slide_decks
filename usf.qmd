@@ -1,5 +1,5 @@
 ---
-title: 'Smart Digital Health Apps for precision mental health for SUD'
+title: "Smart Digital Health Apps for \n\nprecision mental health for SUD"
 author: "John J. Curtin, Ph.D."
 institute: "University of Wisconsin-Madison"
 date: '2026-11-06'
