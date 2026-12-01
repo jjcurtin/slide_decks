@@ -25,7 +25,11 @@ options(scipen = 999) # turns off scientific notation
 # Settings ---------------------------------------------------------------------
 # Edit this block for your own study
 
-N_SIMS <- 1000            # simulations per n; use >= 10,000 for final results
+# simulations per n; you may want to use >= 10,000 for final results
+# consider the monte carlo SE to see if you have adequate precision in your power
+# estimate at your selected value for N_SIMS
+N_SIMS <- 1000            
+
 B <- 5                    # effect of x (mean difference between groups)
 SD <- 10                  # residual SD; B / SD = Cohen's d (here 0.5)
 N <- c(40, 80, 120, 160)  # total sample sizes (must be even for equal groups)
