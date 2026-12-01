@@ -16,6 +16,8 @@ library(tidyverse)
 library(foreach)
 library(doParallel)
 library(doRNG)
+# package this.path is also used and should be installed on computer.  Function
+# is called by namespace - this.path::this.dir()
 
 options(scipen = 999) # turns off scientific notation
 
@@ -34,9 +36,18 @@ SEED_FPR <- 7284
 
 ROWS_PER_JOB <- 250       # rows of the control file sent to a worker at once
 
-# data files are saved to ~/tmp
-file_results <- file.path(path.expand("~"), "tmp", "power_two_group.csv")
+# Rerun the simulations?
+#   TRUE  = run the simulation and write over any existing csv
+#   FALSE = load the existing csv (runs the simulation anyway if no csv exists)
+RERUN_POWER <- FALSE
+RERUN_FPR <- FALSE
 
+# results are saved in the same folder as this script
+# this.path::this.dir() returns the folder containing this script
+file_power <- file.path(this.path::this.dir(), "power_two_group_power.csv")
+file_fpr <- file.path(this.path::this.dir(), "power_two_group_fpr.csv")
+
+# confirms that sample sizes (from N) are even for equal groups
 stopifnot(all(N %% 2 == 0))
 
 
@@ -70,7 +81,8 @@ extract_lm <- function(model, alpha) {
   tibble(b, p, sig)
 }
 
-# Quick test of the functions on one simulated data set
+
+# Quick test of the functions on one simulated data set ------------------------
 d <- get_data(n = 10, b = B, sd = SD)
 d
 m <- fit_lm(d)
@@ -83,72 +95,101 @@ extract_lm(m, alpha = ALPHA)
 sims <- expand_grid(b = B, n = N, n_sim = 1:N_SIMS) |>
   mutate(job = (row_number() - 1) %/% ROWS_PER_JOB + 1)
 
+# confirm it looks right
 nrow(sims)
 n_distinct(sims$job)
 
 
+# Decide which simulations to run ----------------------------------------------
+# Run a simulation if you asked to rerun it OR if its csv does not exist yet
+
+run_power <- RERUN_POWER || !file.exists(file_power)
+run_fpr <- RERUN_FPR || !file.exists(file_fpr)
+
+
 # Parallel backend -------------------------------------------------------------
+# Only needed if at least one simulation will run
 # PSOCK clusters work on all OSs (FORK clusters do not work on Windows)
 # Leave one core free
 
-n_cores <- max(1, parallel::detectCores() - 1)
-cl <- parallel::makeCluster(n_cores, type = "PSOCK")
-registerDoParallel(cl)
+if (run_power || run_fpr) {
+  n_cores <- max(1, parallel::detectCores() - 1)
+  cl <- parallel::makeCluster(n_cores, type = "PSOCK")
+  registerDoParallel(cl)
+}
 
 
 # Simulate power ---------------------------------------------------------------
 # Outer foreach runs jobs in parallel; inner for loop runs a job's rows serially
 # %dorng% (doRNG) gives reproducible random numbers across workers
+# Rows of the results align with sims because jobs are combined in order and
+# each job returns its rows in control-file order
 
-set.seed(SEED_POWER)
-sims_power <- foreach(j = sort(unique(sims$job)),
-                      .combine = bind_rows,
-                      .packages = c("dplyr", "tibble")) %dorng% {
+if (run_power) {
+  message("Running power simulation")
 
-  sims_j <- filter(sims, job == j)
+  set.seed(SEED_POWER)
+  results <- foreach(j = sort(unique(sims$job)),
+                     .combine = bind_rows,
+                     .packages = c("dplyr", "tibble")) %dorng% {
 
-  out <- vector("list", nrow(sims_j))
-  for (k in seq_len(nrow(sims_j))) {
-    d <- get_data(n = sims_j$n[k], b = sims_j$b[k], sd = SD)
-    m <- fit_lm(d)
-    out[[k]] <- extract_lm(m, alpha = ALPHA)
+    sims_j <- filter(sims, job == j)
+
+    out <- vector("list", nrow(sims_j))
+    for (k in seq_len(nrow(sims_j))) {
+      d <- get_data(n = sims_j$n[k], b = sims_j$b[k], sd = SD)
+      m <- fit_lm(d)
+      out[[k]] <- extract_lm(m, alpha = ALPHA)
+    }
+    bind_rows(out)
   }
-  bind_rows(out)
+
+  sims_power <- sims |>
+    bind_cols(results |> select(model_b = b, model_p = p, model_sig = sig))
+
+  sims_power |> write_csv(file_power)
+} else {
+  message("Loading saved power results from ", file_power)
+  sims_power <- read_csv(file_power, show_col_types = FALSE)
 }
 
 
 # Simulate false positive rate -------------------------------------------------
 # Same as above but with b = 0
 
-set.seed(SEED_FPR)
-sims_fpr <- foreach(j = sort(unique(sims$job)),
-                    .combine = bind_rows,
-                    .packages = c("dplyr", "tibble")) %dorng% {
+if (run_fpr) {
+  message("Running false positive rate simulation")
 
-  sims_j <- filter(sims, job == j)
+  set.seed(SEED_FPR)
+  results <- foreach(j = sort(unique(sims$job)),
+                     .combine = bind_rows,
+                     .packages = c("dplyr", "tibble")) %dorng% {
 
-  out <- vector("list", nrow(sims_j))
-  for (k in seq_len(nrow(sims_j))) {
-    d <- get_data(n = sims_j$n[k], b = 0, sd = SD)  # NOTE b = 0!
-    m <- fit_lm(d)
-    out[[k]] <- extract_lm(m, alpha = ALPHA)
+    sims_j <- filter(sims, job == j)
+
+    out <- vector("list", nrow(sims_j))
+    for (k in seq_len(nrow(sims_j))) {
+      d <- get_data(n = sims_j$n[k], b = 0, sd = SD)  # NOTE b = 0!
+      m <- fit_lm(d)
+      out[[k]] <- extract_lm(m, alpha = ALPHA)
+    }
+    bind_rows(out)
   }
-  bind_rows(out)
+
+  sims_fpr <- sims |>
+    mutate(b = 0) |>  # record the true b used for these simulations
+    bind_cols(results |> select(null_b = b, null_p = p, null_sig = sig))
+
+  sims_fpr |> write_csv(file_fpr)
+} else {
+  message("Loading saved false positive rate results from ", file_fpr)
+  sims_fpr <- read_csv(file_fpr, show_col_types = FALSE)
 }
 
 # Always release the workers when finished
-parallel::stopCluster(cl)
-
-
-# Combine and save -------------------------------------------------------------
-# Rows align with sims because jobs are combined in order and each job
-# returns its rows in control-file order
-
-sims <- sims |>
-  bind_cols(sims_power |> select(model_b = b, model_p = p, model_sig = sig)) |>
-  bind_cols(sims_fpr |> select(null_b = b, null_p = p, null_sig = sig))
-
-sims |> write_csv(file_results)
+if (run_power || run_fpr) {
+  parallel::stopCluster(cl)
+}
 
 
 # Power ------------------------------------------------------------------------
@@ -156,7 +197,7 @@ sims |> write_csv(file_results)
 # power. If it is too large for your purposes, increase N_SIMS.
 # mean_b should be close to B if the estimate of b is unbiased
 
-results_power <- sims |>
+results_power <- sims_power |>
   summarise(power = mean(model_sig),
             power_se = sqrt(power * (1 - power) / n()),
             mean_b = mean(model_b),
@@ -178,9 +219,12 @@ results_power |>
 
 # False positive rate ----------------------------------------------------------
 # fpr should be close to ALPHA; mean_b should be close to 0
+# fpr_se is the Monte Carlo SE. Use it to judge whether fpr really differs
+# from ALPHA or only differs because of simulation noise
 
-results_fpr <- sims |>
+results_fpr <- sims_fpr |>
   summarise(fpr = mean(null_sig),
+            fpr_se = sqrt(fpr * (1 - fpr) / n()),
             mean_b = mean(null_b),
             .by = n)
 
@@ -190,7 +234,10 @@ results_fpr |>
   ggplot(aes(x = n, y = fpr)) +
   geom_line() +
   geom_point() +
+  geom_errorbar(aes(ymin = fpr - 1.96 * fpr_se,
+                    ymax = fpr + 1.96 * fpr_se),
+                width = 3) +
   geom_hline(yintercept = ALPHA, linetype = "dashed") +
-  labs(x = "Sample size (n)", y = "False Positive Rate") +
+  labs(x = "Sample size (n)", y = "False Positive Rate (± 95% Monte Carlo CI)") +
   ylim(0, .15) +
   theme_minimal()
