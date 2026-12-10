@@ -18,3 +18,6 @@
   posit-connect-cloud:
     - id: 01a19dfd-0622-2035-a06c-e7f7e4b9b915
       url: https://connect.posit.cloud/jjcurtin/content/01a19dfd-0622-2035-a06c-e7f7e4b9b915
+  connect:
+    - id: 2930d642-0304-4855-baa8-2f67e084e898
+      url: https://connect.doit.wisc.edu/content/2930d642-0304-4855-baa8-2f67e084e898/
